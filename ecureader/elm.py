@@ -53,7 +53,7 @@ class SerialTransport:
 # Exact AT/ST commands the probe may send. Anything else is refused.
 _AT_ALLOWED = [
     r"ATZ", r"ATE0", r"ATL0", r"ATS1", r"ATH1", r"ATI", r"ATRV", r"ATDP",
-    r"STI", r"STDI", r"ATSP5", r"ATIB10", r"ATKW0", r"ATAT1", r"ATPC",
+    r"STI", r"STDI", r"ATSP5", r"ATIB10", r"ATKW0", r"ATKW", r"ATAT1", r"ATPC",
     r"ATST[0-9A-F]{2}", r"ATSW[0-9A-F]{2}",
     r"ATSH8[0-3][0-9A-F]{4}",     # format + target + source
     r"ATWM8[0-9A-F]{5,}",         # wake-up message, payload checked below
@@ -85,6 +85,13 @@ class ElmAdapter:
         self.log = log
         self.tester = tester
         self.ecu: int | None = None
+        # How request frames are formatted on the wire:
+        #   "fmt"         header 81, length in the format byte (most KWP ECUs)
+        #   "lenbyte"     header 80, adapter inserts the length byte itself
+        #   "lenbyte_tx"  header 80, we send the length byte as the first data byte
+        # The 2008 690 answers fast init with key bytes DA 8F, which says it only
+        # accepts the separate length byte form (a Motoro capture shows 80 D5 F5 02 27 03).
+        self.mode = "fmt"
 
     # --- low level -----------------------------------------------------
     def _send_line(self, line: str, timeout: float) -> list[str]:
@@ -106,8 +113,9 @@ class ElmAdapter:
             wm = bytes.fromhex(norm[4:])
             if len(wm) < 4:
                 raise SafetyViolation("Wake-up message too short")
-            # format, target, source, payload... — payload must be allowed too
-            self.policy.check(wm[1], wm[3:])
+            # format, target, source, [length], payload — payload must be allowed too
+            body = wm[4:] if (wm[0] & 0x3F) == 0 else wm[3:]
+            self.policy.check(wm[1], body)
         if norm == "ATFI":
             if self.ecu is None:
                 raise AdapterError("Set a target with set_target() before fast init")
@@ -130,13 +138,31 @@ class ElmAdapter:
         return info
 
     def set_target(self, ecu: int, tester: int | None = None, keepalive_ms: int = 300) -> None:
+        """Header for fast init (StartCommunication always uses 81 tt ss 81)."""
         if tester is not None:
             self.tester = tester
         self.ecu = ecu
+        self.mode = "fmt"
         self.at(f"ATSH 81 {ecu:02X} {self.tester:02X}")
         # Keep-alive: TesterPresent 3E 01 to this ECU, sent by the adapter when idle.
         self.at(f"ATWM 82 {ecu:02X} {self.tester:02X} 3E 01")
         self.at(f"ATSW {max(1, min(0xFF, keepalive_ms // 20)):02X}")
+
+    def set_mode(self, mode: str) -> None:
+        """Switch request framing after a successful init (see self.mode)."""
+        assert self.ecu is not None
+        if mode == "fmt":
+            self.at(f"ATSH 81 {self.ecu:02X} {self.tester:02X}")
+            self.at(f"ATWM 82 {self.ecu:02X} {self.tester:02X} 3E 01")
+        elif mode in ("lenbyte", "lenbyte_tx"):
+            self.at(f"ATSH 80 {self.ecu:02X} {self.tester:02X}")
+            self.at(f"ATWM 80 {self.ecu:02X} {self.tester:02X} 02 3E 01")
+        else:
+            raise ValueError(mode)
+        self.mode = mode
+
+    def keywords(self) -> str:
+        return " ".join(self.at("ATKW"))
 
     def fast_init(self) -> bool:
         lines = self.at("ATFI", timeout=5.0)
@@ -154,7 +180,10 @@ class ElmAdapter:
         if self.ecu is None:
             raise AdapterError("No target ECU set")
         self.policy.check(self.ecu, payload)  # the choke point
-        lines = self._send_line(payload.hex(" ").upper(), timeout)
+        if len(payload) > 0x3F:
+            raise AdapterError("Request too long")
+        wire = bytes([len(payload)]) + payload if self.mode == "lenbyte_tx" else payload
+        lines = self._send_line(wire.hex(" ").upper(), timeout)
         frames: list[Frame] = []
         for l in lines:
             up = l.upper()

@@ -118,6 +118,30 @@ def run(argv: list[str] | None = None, transport=None) -> dict:
             say("No ECU answered. Check the K-line wire, ignition on, kill switch on run.")
             return result
 
+        kw = adapter.keywords()
+        result["keywords"] = kw
+        say(f"Key bytes from the ECU: {kw}")
+
+        tester = adapter.tester
+        mode = None
+        for n, m in enumerate(("lenbyte", "lenbyte_tx", "fmt")):
+            if n:
+                time.sleep(0.5)
+                adapter.set_target(ecu, tester)
+                if not adapter.fast_init():
+                    say(f"  re-init for framing '{m}' failed")
+                    continue
+            adapter.set_mode(m)
+            frames = adapter.request(bytes([0x1A, 0x80]))
+            say(f"Framing '{m}': {'ECU answered' if frames else 'no answer'}")
+            if frames:
+                mode = m
+                break
+        result["framing"] = mode
+        if mode is None:
+            say("The ECU accepted fast init but ignored requests in every framing tried.")
+            return result
+
         try:
             ident = kwp.read_ecu_id(0x80)
             result["ecu_id"] = ident.hex(" ")

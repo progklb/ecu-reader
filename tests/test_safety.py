@@ -105,3 +105,25 @@ def test_probe_security_required_seed_once_no_key(tmp_path):
     sim2 = SimTransport(require_security=True)
     r2 = run(args, transport=sim2)
     assert not any(w[0] == 0x27 for w in sim2.wire)  # ledger blocks a second seed request
+
+
+@pytest.mark.parametrize("inserts", [True, False])
+def test_probe_690_long_form(tmp_path, inserts):
+    sim = SimTransport(ecu=0xD5, long_form_only=True, elm_inserts_len=inserts)
+    r = run(["--sim", "--log-dir", str(tmp_path), "--ledger", str(tmp_path / "l.json")], transport=sim)
+    assert r["ecu"] == "0xD5"
+    assert r["framing"] == ("lenbyte" if inserts else "lenbyte_tx")
+    assert r["readings"]["battery_v"]["value"] == pytest.approx(12.6)
+    assert {w[0] for w in sim.wire} <= {0x81, 0x1A, 0x22, 0x82}
+
+
+def test_parse_real_690_capture():
+    f = parse_frame(bytes.fromhex("80F5D503C1DA8F77"))
+    assert (f.source, f.data, f.checksum_ok) == (0xD5, bytes([0xC1, 0xDA, 0x8F]), True)
+
+
+def test_wakeup_long_form_checked(policy):
+    a = ElmAdapter(SimTransport(), policy, log=lambda m: None)
+    a.at("ATWM 80 D5 F5 02 3E 01")
+    with pytest.raises(SafetyViolation):
+        a.at("ATWM 80 D5 F5 02 31 01")

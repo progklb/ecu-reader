@@ -1,9 +1,9 @@
 {
   "_note": "GUESSES from the Keihin KMSK16 table (KTM 450/500 EXC, Husqvarna 449/511). Unconfirmed on the 2008 690. Service 0x22, 16-bit IDs. 'plausible_parked' is the range expected with the bike parked, ignition on, engine off.",
   "ecu_candidates": [
+    {"ecu": "0xD5", "tester": "0xF5", "why": "CONFIRMED on Kev's 2008 690 (fast init OK, key bytes DA 8F); matches a 2008 690 capture in Motoro issue #4"},
     {"ecu": "0x12", "tester": "0xF1", "why": "KMSK16 doc and Husqvarna 449/511 thread"},
-    {"ecu": "0x11", "tester": "0xF1", "why": "common KWP engine address"},
-    {"ecu": "0xD5", "tester": "0xF5", "why": "one KTM Keihin capture (low confidence)"}
+    {"ecu": "0x11", "tester": "0xF1", "why": "common KWP engine address"}
   ],
   "ids": [
     {"key": "rpm",          "id": "0x0100", "label": "NE",   "unit": "rpm", "scale": 0.25, "offset": 0,   "plausible_parked": [0, 50],     "plausible_idle": [1200, 2000]},

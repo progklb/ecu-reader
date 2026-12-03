@@ -51,10 +51,10 @@ def checksum(b: bytes) -> int:
     return sum(b) & 0xFF
 
 
-def build_frame(target: int, source: int, payload: bytes) -> bytes:
+def build_frame(target: int, source: int, payload: bytes, long_form: bool = False) -> bytes:
     """Full on-the-wire frame. Used by the simulator; the real adapter builds
     its own from ATSH."""
-    if len(payload) <= 0x3F:
+    if len(payload) <= 0x3F and not long_form:
         head = bytes([0x80 | len(payload), target, source])
     else:
         head = bytes([0x80, target, source, len(payload)])
@@ -76,15 +76,23 @@ def parse_frame(raw: bytes) -> Frame:
             raise KwpError(f"Frame too short for addresses: {raw.hex(' ')}")
         target, source = raw[1], raw[2]
         i = 3
+    hidden_len = False
     if length == 0:
-        length = raw[i]
-        i += 1
+        if i < len(raw) and raw[i] == len(raw) - i - 2:
+            length = raw[i]   # separate length byte, then data, then checksum
+            i += 1
+        elif i < len(raw) and raw[i] == len(raw) - i - 1:
+            length = raw[i]   # length byte, data, no checksum shown
+            i += 1
+        else:
+            length = len(raw) - i - 1  # adapter hid the length byte; last byte = checksum
+            hidden_len = True
     data = raw[i : i + length]
     if len(data) != length:
         raise KwpError(f"Frame length mismatch (want {length}): {raw.hex(' ')}")
     rest = raw[i + length :]
     ok = None
-    if rest:
+    if rest and not hidden_len:
         ok = rest[0] == checksum(raw[: i + length])
     return Frame(fmt, target, source, bytes(data), ok)
 
