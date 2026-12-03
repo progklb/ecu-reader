@@ -9,6 +9,7 @@ and a SecurityAccess unlock (`27 03` / `27 04`) before any data can be read.
 
 ## Contents
 
+- [Android app](#android-app)
 - [Quick start](#quick-start)
 - [The three tools](#the-three-tools)
   - [Live readout](#live-readout-python--m-ecureaderlive)
@@ -23,6 +24,18 @@ and a SecurityAccess unlock (`27 03` / `27 04`) before any data can be read.
 - [Safety rules enforced in code](#safety-rules-enforced-in-code)
 - [Code layout](#code-layout)
 - [Tests](#tests)
+
+## Android app
+
+The `android/` folder holds **690 Logger**, an Android app for logging on the
+road: live APAD and THAD graphs, fast polling of the sensors you pick, markers
+when the bike stutters, automatic flags for throttle sensor dropouts, spikes,
+grip/valve disagreement and RPM drops, logging with the screen off, and saved
+sessions you can zoom through and share as CSV. It uses the same protocol,
+safety rules and ID table as the Python tools, which stay the bench for
+testing new ideas.
+
+How to build it, install it and use it: [android/README.md](android/README.md).
 
 ## Quick start
 
