@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -93,24 +95,31 @@ fun TimeChart(
 ) {
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = Color(0xFF9AA3AD), fontSize = 10.sp)
+    // Gesture handlers read the latest window through these, so a pinch isn't
+    // restarted every time the window it changes is redrawn.
+    val range by rememberUpdatedState(xStart to xEnd)
+    val zoomCb by rememberUpdatedState(onZoom)
+    val tapCb by rememberUpdatedState(onTap)
+    val doubleCb by rememberUpdatedState(onDoubleTap)
     var gestures = Modifier.fillMaxWidth()
     if (onZoom != null) {
-        gestures = gestures.pointerInput(xStart, xEnd) {
+        gestures = gestures.pointerInput(Unit) {
             detectTransformGestures { centroid, pan, zoom, _ ->
+                val (x0, x1) = range
                 val w = size.width.toDouble().coerceAtLeast(1.0)
-                val span = xEnd - xStart
+                val span = x1 - x0
                 val newSpan = (span / zoom).coerceAtLeast(0.5)
-                val anchor = xStart + centroid.x / w * span
+                val anchor = x0 + centroid.x / w * span
                 val s = anchor - centroid.x / w * newSpan - pan.x / w * newSpan
-                onZoom(TimeWindow(s, s + newSpan))
+                zoomCb?.invoke(TimeWindow(s, s + newSpan))
             }
         }
     }
     if (onTap != null || onDoubleTap != null) {
-        gestures = gestures.pointerInput(xStart, xEnd) {
+        gestures = gestures.pointerInput(Unit) {
             detectTapGestures(
-                onTap = { p -> onTap?.invoke(xStart + p.x / size.width * (xEnd - xStart)) },
-                onDoubleTap = { onDoubleTap?.invoke() },
+                onTap = { p -> val (x0, x1) = range; tapCb?.invoke(x0 + p.x / size.width * (x1 - x0)) },
+                onDoubleTap = { doubleCb?.invoke() },
             )
         }
     }

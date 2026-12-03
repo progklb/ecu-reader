@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.progklb.ktm690.KtmApp
 import com.progklb.ktm690.core.SessionMeta
@@ -46,28 +47,34 @@ enum class ShareKind(val title: String) {
     BUS("Bus log (every byte sent and received)"),
 }
 
-/** Writes the chosen export to the cache folder and opens Android's share sheet. */
+/** Writes the chosen export to the cache folder (off the main thread) and opens Android's share sheet. */
 fun shareSession(ctx: Context, id: String, kind: ShareKind) {
     val graph = KtmApp.graph
-    val src = graph.sessionFile(id, "csv")
-    val out: File = when (kind) {
-        ShareKind.CYCLES -> File(graph.exportsDir, "ktm690-$id.csv").also { f ->
-            f.bufferedWriter().use { w -> src.bufferedReader().useLines { writeWideCsv(it, w) } }
+    val main = ContextCompat.getMainExecutor(ctx)
+    Thread {
+        val src = graph.sessionFile(id, "csv")
+        val out: File = when (kind) {
+            ShareKind.CYCLES -> File(graph.exportsDir, "ktm690-$id.csv").also { f ->
+                f.bufferedWriter().use { w -> src.bufferedReader().useLines { writeWideCsv(it, w) } }
+            }
+            ShareKind.RAW -> File(graph.exportsDir, "ktm690-$id-raw.csv").also { src.copyTo(it, overwrite = true) }
+            ShareKind.BUS -> {
+                val log = graph.sessionFile(id, "log")
+                if (!log.exists()) {
+                    main.execute { Toast.makeText(ctx, "No bus log for this session", Toast.LENGTH_SHORT).show() }
+                    return@Thread
+                }
+                File(graph.exportsDir, "ktm690-$id-bus.log").also { log.copyTo(it, overwrite = true) }
+            }
         }
-        ShareKind.RAW -> File(graph.exportsDir, "ktm690-$id-raw.csv").also { src.copyTo(it, overwrite = true) }
-        ShareKind.BUS -> File(graph.exportsDir, "ktm690-$id-bus.log").also { f ->
-            val log = graph.sessionFile(id, "log")
-            if (!log.exists()) { Toast.makeText(ctx, "No bus log for this session", Toast.LENGTH_SHORT).show(); return }
-            log.copyTo(f, overwrite = true)
-        }
-    }
-    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType(if (kind == ShareKind.BUS) "text/plain" else "text/csv")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .putExtra(Intent.EXTRA_SUBJECT, "KTM 690 log $id")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    ctx.startActivity(Intent.createChooser(send, "Share ${out.name}"))
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(if (kind == ShareKind.BUS) "text/plain" else "text/csv")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, "KTM 690 log $id")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        main.execute { ctx.startActivity(Intent.createChooser(send, "Share ${out.name}")) }
+    }.start()
 }
 
 @Composable
