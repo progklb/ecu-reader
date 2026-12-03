@@ -31,12 +31,17 @@ class SerialTransport:
         self._s = serial.Serial(port, baud, timeout=0.05)
         # On macOS the port opens instantly but the Bluetooth link takes a
         # moment; bytes written before it is up are lost. Wait until the
-        # adapter answers a bare CR with its '>' prompt (up to ~8 s).
+        # adapter answers ATI (up to ~8 s). Never send a bare CR: an ELM
+        # repeats its last command on CR, which could be a bus request.
         for _ in range(8):
             time.sleep(1.0)
             self._s.reset_input_buffer()
-            self._s.write(b"\r")
-            if b">" in self._s.read(64) + self._s.read(64):
+            self._s.write(b"ATI\r")
+            end = time.monotonic() + 0.5
+            got = b""
+            while time.monotonic() < end and b">" not in got:
+                got += self._s.read(64)
+            if b">" in got:
                 break
 
     def write(self, data: bytes) -> None:
