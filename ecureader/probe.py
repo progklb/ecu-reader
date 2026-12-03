@@ -54,14 +54,42 @@ def parse_volts(text: str) -> float | None:
         return None
 
 
+def security_attempt(kwp, policy, say, result) -> bool:
+    """The single allowed SecurityAccess attempt. Returns True if unlocked."""
+    from .security import ktm_keihin_key
+    policy.allow_security_access = True
+    try:
+        rsp = kwp._do(bytes([0x27, 0x03]), retries=1)  # 67 03 XX YY -> [03, XX, YY]
+        seed = rsp[1:]
+        result["seed"] = seed.hex(" ")
+        say(f"Seed (27 03) -> {seed.hex(' ')}")
+        if seed and not any(seed):
+            say("Seed is zero: the ECU is already unlocked.")
+            return True
+        key = ktm_keihin_key(seed)
+        result["key_sent"] = key.hex(" ")
+        say(f"Sending key 27 04 {key.hex(' ')} (the one attempt)")
+        kwp._do(bytes([0x27, 0x04]) + key, retries=1)
+        say("Security access GRANTED.")
+        result["security"] = "granted"
+        return True
+    except (NegativeResponse, KwpError, AdapterError, SafetyViolation, ValueError) as e:
+        say(f"Security access failed: {e}. No further attempts will be made.")
+        result["security"] = f"failed: {e}"
+        return False
+    finally:
+        policy.allow_security_access = False
+
+
 def run(argv: list[str] | None = None, transport=None) -> dict:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", help="serial port of the MX+ (default: auto-detect)")
     ap.add_argument("--sim", action="store_true", help="use the simulated adapter + ECU")
     ap.add_argument("--ecu", help="only try this ECU address, e.g. 0x12")
     ap.add_argument("--watch", type=float, default=0, help="after probing, poll the values for N seconds")
-    ap.add_argument("--request-seed", action="store_true",
-                    help="if the ECU demands security access, request the seed ONCE (27 03) and log it. Never sends a key.")
+    ap.add_argument("--security-attempt", action="store_true",
+                    help="if the ECU demands security access, make the ONE allowed attempt: request the seed (27 03), "
+                         "send the key from the posted formula (27 04) once, then read. Recorded in the ledger; never repeated.")
     ap.add_argument("--log-dir", default="logs")
     ap.add_argument("--ledger", help="security-access ledger path (default ~/.ecu-reader/...)")
     args = ap.parse_args(argv)
@@ -170,56 +198,54 @@ def run(argv: list[str] | None = None, transport=None) -> dict:
             result["ecu_id"] = f"error: {e}"
             say(f"ECU identification (1A 80): {e}")
 
-        readings = {}
-        session_tried = False
-        needs_security = False
         ids = load_ids()
-        i = 0
-        while i < len(ids):
-            d = ids[i]
-            try:
-                raw = kwp.read_common_id(d.ident)
-                val = d.decode(raw)
-                ok = d.plausible(val)
-                readings[d.key] = {"id": f"0x{d.ident:04X}", "raw": raw.hex(" "), "value": val,
-                                   "unit": d.unit, "plausible_parked": ok}
-                flag = {True: "looks plausible", False: "NOT plausible", None: ""}[ok]
-                say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> raw [{raw.hex(' ')}] "
-                    f"= {val:g} {d.unit}  {flag}")
-            except NegativeResponse as e:
-                if e.nrc == 0x33:
-                    needs_security = True
-                    say(f"  {d.label:8} -> {e}. The ECU wants security access before reads.")
-                    break
-                if e.nrc in (0x80, 0x22) and not session_tried:
-                    session_tried = True
-                    say(f"  {d.label:8} -> {e}. Trying standard diagnostic session (10 81) once.")
-                    try:
-                        kwp.start_standard_session()
-                        continue  # retry this ID
-                    except (KwpError, AdapterError) as e2:
-                        say(f"  10 81 -> {e2}")
-                readings[d.key] = {"id": f"0x{d.ident:04X}", "error": str(e)}
-                say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> {e}")
-            except (KwpError, AdapterError) as e:
-                readings[d.key] = {"id": f"0x{d.ident:04X}", "error": str(e)}
-                say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> {e}")
-            i += 1
+        security_tried = False
+        while True:
+          readings = {}
+          session_tried = False
+          needs_security = False
+          i = 0
+          while i < len(ids):
+              d = ids[i]
+              try:
+                  raw = kwp.read_common_id(d.ident)
+                  val = d.decode(raw)
+                  ok = d.plausible(val)
+                  readings[d.key] = {"id": f"0x{d.ident:04X}", "raw": raw.hex(" "), "value": val,
+                                     "unit": d.unit, "plausible_parked": ok}
+                  flag = {True: "looks plausible", False: "NOT plausible", None: ""}[ok]
+                  say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> raw [{raw.hex(' ')}] "
+                      f"= {val:g} {d.unit}  {flag}")
+              except NegativeResponse as e:
+                  if e.nrc == 0x33:
+                      needs_security = True
+                      say(f"  {d.label:8} -> {e}. The ECU wants security access before reads.")
+                      break
+                  if e.nrc in (0x80, 0x22) and not session_tried:
+                      session_tried = True
+                      say(f"  {d.label:8} -> {e}. Trying standard diagnostic session (10 81) once.")
+                      try:
+                          kwp.start_standard_session()
+                          continue  # retry this ID
+                      except (KwpError, AdapterError) as e2:
+                          say(f"  10 81 -> {e2}")
+                  readings[d.key] = {"id": f"0x{d.ident:04X}", "error": str(e)}
+                  say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> {e}")
+              except (KwpError, AdapterError) as e:
+                  readings[d.key] = {"id": f"0x{d.ident:04X}", "error": str(e)}
+                  say(f"  {d.label:8} 22 {d.ident >> 8:02X} {d.ident & 0xFF:02X} -> {e}")
+              i += 1
+          if needs_security and args.security_attempt and not security_tried:
+              security_tried = True
+              if security_attempt(kwp, policy, say, result):
+                  continue  # unlocked: read everything again
+          break
         result["readings"] = readings
         result["needs_security"] = needs_security
 
-        if needs_security and args.request_seed:
-            policy.allow_security_access = True
-            try:
-                frames = adapter.request(bytes([0x27, 0x03]))
-                result["seed_response"] = [f.data.hex(" ") for f in frames]
-                say(f"Seed request (27 03) -> {result['seed_response']}. No key sent.")
-            except (SafetyViolation, AdapterError) as e:
-                say(f"Seed request refused: {e}")
-            finally:
-                policy.allow_security_access = False
-        elif needs_security:
-            say("Not requesting a seed (run again with --request-seed to ask once and log it).")
+        if needs_security and not args.security_attempt:
+            say("Stopped at security access. Nothing more was sent. "
+                "Run again with --security-attempt to make the one allowed attempt.")
 
         if args.watch > 0 and not needs_security:
             say(f"Polling for {args.watch:g} s (Ctrl-C to stop)...")

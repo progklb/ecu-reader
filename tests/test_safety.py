@@ -95,16 +95,37 @@ def test_probe_other_address(tmp_path):
     assert r["ecu"] == "0x11"
 
 
-def test_probe_security_required_seed_once_no_key(tmp_path):
+def test_probe_stops_at_security_without_flag(tmp_path):
     sim = SimTransport(require_security=True)
-    args = ["--sim", "--request-seed", "--log-dir", str(tmp_path), "--ledger", str(tmp_path / "l.json")]
-    r = run(args, transport=sim)
+    r = run(["--sim", "--log-dir", str(tmp_path), "--ledger", str(tmp_path / "l.json")], transport=sim)
     assert r["needs_security"] is True
-    assert r["seed_response"]
-    assert not any(w[0] == 0x27 and w[1] % 2 == 0 for w in sim.wire)  # no key sent
+    assert not any(w[0] == 0x27 for w in sim.wire)
+
+
+def test_probe_security_one_attempt_then_never_again(tmp_path):
+    args = ["--sim", "--security-attempt", "--log-dir", str(tmp_path), "--ledger", str(tmp_path / "l.json")]
+    sim = SimTransport(require_security=True)
+    sim.accept_key = False  # wrong key
+    r = run(args, transport=sim)
+    assert r["security"].startswith("failed")
+    assert [w[:2] for w in sim.wire if w[0] == 0x27] == [b"\x27\x03", b"\x27\x04"]
     sim2 = SimTransport(require_security=True)
-    r2 = run(args, transport=sim2)
-    assert not any(w[0] == 0x27 for w in sim2.wire)  # ledger blocks a second seed request
+    run(args, transport=sim2)
+    assert not any(w[0] == 0x27 for w in sim2.wire)  # ledger blocks any retry
+
+
+def test_probe_security_granted_reads(tmp_path):
+    sim = SimTransport(require_security=True)
+    r = run(["--sim", "--security-attempt", "--log-dir", str(tmp_path), "--ledger", str(tmp_path / "l.json")],
+            transport=sim)
+    assert r["security"] == "granted"
+    assert r["readings"]["battery_v"]["value"] == pytest.approx(12.6)
+
+
+def test_key_formula():
+    from ecureader.security import ktm_keihin_key
+    assert ktm_keihin_key(bytes([0x01, 0x00])) == bytes([0x4E, 0x00])
+    assert ktm_keihin_key(bytes([0x00, 0x01])) == bytes([0x4D, 0x4E])
 
 
 @pytest.mark.parametrize("inserts", [True, False])

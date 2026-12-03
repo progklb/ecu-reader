@@ -25,7 +25,8 @@ it or port the logic directly.
   `0x31`, `0x34`, `0x36`, `0x3B`, `0x3D`.
 - `0x27` SecurityAccess is off by default. When enabled, one seed request and
   one key per ECU **ever**, recorded in `~/.ecu-reader/security_access_ledger.json`.
-  The probe can request a seed once (`--request-seed`) and never sends a key.
+  The probe makes that one attempt only with `--security-attempt` (seed `27 03`,
+  then key `27 04` from the formula posted in Motoro issue #4, unverified).
 - Adapter commands are limited to a fixed list; the keep-alive message and fast
   init are checked against the same policy.
 
@@ -52,8 +53,8 @@ it or port the logic directly.
    python -m ecureader.probe
    ```
 6. Optional, only with the engine running on the stand: `python -m ecureader.probe --watch 20`
-7. If it reports the ECU wants security access, stop there. `--request-seed`
-   asks for the seed once and logs it; only run that deliberately.
+7. If it reports the ECU wants security access, stop there. `--security-attempt`
+   makes the one allowed attempt; only run that deliberately.
 8. Send back the `.log` and `.json` files from `logs/`.
 
 ## Tests

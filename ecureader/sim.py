@@ -17,6 +17,8 @@ class SimTransport:
         self.long_form_only = long_form_only
         self.elm_inserts_len = elm_inserts_len
         self.hdr_fmt = 0x81
+        self.unlocked = False
+        self.accept_key = True
         self.target = None
         self.tester = 0xF1
         self.inited = False
@@ -86,7 +88,7 @@ class SimTransport:
             return ["NO DATA"]
         sid = p[0]
         if sid == 0x22:
-            if self.require_security:
+            if self.require_security and not self.unlocked:
                 return [self._reply(bytes([0x7F, 0x22, 0x33]))]
             ident = (p[1] << 8) | p[2]
             if ident in self.values:
@@ -102,7 +104,13 @@ class SimTransport:
             self.inited = False
             return [self._reply(bytes([0xC2]))]
         if sid == 0x27:
-            return [self._reply(bytes([0x67, p[1], 0x12, 0x34]))]
+            from .security import ktm_keihin_key
+            if p[1] == 0x03:
+                return [self._reply(bytes([0x67, 0x03, 0x12, 0x34]))]
+            if p[1] == 0x04 and p[2:] == ktm_keihin_key(b"\x12\x34") and self.accept_key:
+                self.unlocked = True
+                return [self._reply(bytes([0x67, 0x04]))]
+            return [self._reply(bytes([0x7F, 0x27, 0x35]))]
         return [self._reply(bytes([0x7F, sid, 0x11]))]
 
     def read_until_prompt(self, timeout: float) -> str:
