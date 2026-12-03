@@ -102,6 +102,8 @@ def run(argv: list[str] | None = None, transport=None) -> dict:
             say(f"Opening {port}")
             transport = SerialTransport(port)
 
+    if not args.ledger and args.sim:  # keep simulated runs out of the real ledger
+        args.ledger = str(Path.home() / ".ecu-reader" / "sim_ledger.json")
     ledger = SecurityLedger(Path(args.ledger)) if args.ledger else SecurityLedger()
     policy = SafetyPolicy(ledger=ledger)
     adapter = ElmAdapter(transport, policy, log=log)

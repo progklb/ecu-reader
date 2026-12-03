@@ -84,6 +84,8 @@ class Session:
             if not port:
                 raise AdapterError("No OBDLink port found. Pair the MX+ first, or pass --port.")
             t = SerialTransport(port)
+        if not ledger_path and sim:  # never let a simulated run touch the real bike's ledger
+            ledger_path = str(Path.home() / ".ecu-reader" / "sim_ledger.json")
         ledger = SecurityLedger(Path(ledger_path)) if ledger_path else None
         s = cls(t, log, say, ledger=ledger)
         s.info = s.adapter.setup()
