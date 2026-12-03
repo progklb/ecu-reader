@@ -19,6 +19,21 @@
   ],
   "ids": [
     {
+      "key": "apad",
+      "id": "0x0076",
+      "label": "APAD",
+      "unit": "V",
+      "scale": 0.004887585532746823,
+      "offset": 0,
+      "plausible_parked": [
+        0.3,
+        4.8
+      ],
+      "live": true,
+      "confirmed": "2026-12-03 grip-twist: 0.72 V closed (KTM spec 0.72 +-0.02) -> 4.06 V open",
+      "note": "throttle grip sensor, read through the EFI ECU (it gets it from the EPT unit)"
+    },
+    {
       "key": "rpm",
       "id": "0x0100",
       "label": "NE",
@@ -101,20 +116,22 @@
         4.8
       ],
       "note": "throttle valve pot; KTM spec closed 0.52 +-0.02 V",
-      "live": true
+      "live": true,
+      "confirmed": "2026-12-03 grip-twist: 0.65 V closed (key on, engine off) -> 3.73 V open"
     },
     {
       "key": "atp",
       "id": "0x0001",
       "label": "ATP",
-      "unit": "deg",
+      "unit": "raw",
       "scale": 1,
       "offset": 0,
       "plausible_parked": [
         0,
-        90
+        255
       ],
-      "live": true
+      "live": true,
+      "confirmed": "2026-12-03 grip-twist: 7 closed -> 252 open; units unknown (maybe 0-255 = 0-100%)"
     },
     {
       "key": "thref",
@@ -180,9 +197,17 @@
         4.8
       ],
       "live": false
+    },
+    {
+      "key": "u0077",
+      "id": "0x0077",
+      "label": "ID0077",
+      "unit": "raw",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": null,
+      "live": false,
+      "confirmed": "2026-12-03 grip-twist: 0 closed -> 255 open; meaning unknown (flag or target?)"
     }
-  ],
-  "_unknown": {
-    "APAD": "throttle GRIP sensor. KTM lists it under the separate EPT throttle unit, which may have its own address or may not be on the diagnostic plug at all. Use `python -m ecureader.scan` (grip-twist diff) to look for it on the EFI ECU."
-  }
+  ]
 }
