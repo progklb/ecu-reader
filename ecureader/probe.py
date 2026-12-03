@@ -55,30 +55,8 @@ def parse_volts(text: str) -> float | None:
 
 
 def security_attempt(kwp, policy, say, result) -> bool:
-    """The single allowed SecurityAccess attempt. Returns True if unlocked."""
-    from .security import ktm_keihin_key
-    policy.allow_security_access = True
-    try:
-        rsp = kwp._do(bytes([0x27, 0x03]), retries=1)  # 67 03 XX YY -> [03, XX, YY]
-        seed = rsp[1:]
-        result["seed"] = seed.hex(" ")
-        say(f"Seed (27 03) -> {seed.hex(' ')}")
-        if seed and not any(seed):
-            say("Seed is zero: the ECU is already unlocked.")
-            return True
-        key = ktm_keihin_key(seed)
-        result["key_sent"] = key.hex(" ")
-        say(f"Sending key 27 04 {key.hex(' ')} (the one attempt)")
-        kwp._do(bytes([0x27, 0x04]) + key, retries=1)
-        say("Security access GRANTED.")
-        result["security"] = "granted"
-        return True
-    except (NegativeResponse, KwpError, AdapterError, SafetyViolation, ValueError) as e:
-        say(f"Security access failed: {e}. No further attempts will be made.")
-        result["security"] = f"failed: {e}"
-        return False
-    finally:
-        policy.allow_security_access = False
+    from .session import unlock
+    return unlock(kwp, policy, say, result)
 
 
 def run(argv: list[str] | None = None, transport=None) -> dict:

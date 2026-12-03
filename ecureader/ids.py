@@ -16,6 +16,8 @@ class DataId:
     scale: float
     offset: float
     plausible_parked: tuple[float, float] | None
+    live: bool = False
+    confirmed: str = ""
 
     def decode(self, raw: bytes) -> float | None:
         """Big-endian unsigned of whatever length the ECU returns."""
@@ -40,7 +42,8 @@ def load_ids(name: str = "ktm690_ids.json") -> list[DataId]:
     for e in load_table(name)["ids"]:
         p = e.get("plausible_parked")
         out.append(DataId(e["key"], int(e["id"], 16), e["label"], e["unit"],
-                          e["scale"], e["offset"], tuple(p) if p else None))
+                          e["scale"], e["offset"], tuple(p) if p else None,
+                          e.get("live", False), e.get("confirmed", "")))
     return out
 
 

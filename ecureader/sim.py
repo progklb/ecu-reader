@@ -30,6 +30,11 @@ class SimTransport:
             0x0008: bytes([0x02, 0x80]),  # ~3.1 V
             0x0007: bytes([0x7E]),        # 12.6 V
             0x0006: bytes([0x02, 0x9A]),
+            0x0000: bytes([0x00, 0x6A]),  # THAD 0.52 V
+            0x0001: bytes([0x00, 0x00]),
+            0x0011: bytes([0x00, 0x3B]),
+            0x0003: bytes([0x03, 0xF0]),
+            0x0150: bytes([0x00, 0x93]),  # pretend APAD 0.72 V
         }
 
     def _reply(self, payload: bytes) -> str:

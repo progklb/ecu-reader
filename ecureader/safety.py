@@ -68,16 +68,18 @@ DEFAULT_LEDGER = Path.home() / ".ecu-reader" / "security_access_ledger.json"
 
 @dataclass
 class SecurityLedger:
-    """Persistent record of SecurityAccess attempts. One attempt per ECU, ever.
+    """Persistent record of SecurityAccess attempts per ECU address.
 
-    An "attempt" starts with the first requestSeed (odd sub-function) and is
-    used up by the first sendKey (even sub-function). After a key has been
-    sent, no further 0x27 frames are allowed to that ECU address. To reset,
-    the owner must delete the ledger file by hand, deliberately.
+    Before a key is proven: one attempt ever (one seed request, one key).
+    After that key was accepted ("verified"): one seed request and one key per
+    connection, which is what the ECU needs to unlock each time. Any failure
+    at any point ("failed") blocks all SecurityAccess to that ECU for good.
+    To reset, the owner must edit or delete the ledger file by hand.
     """
 
     path: Path = DEFAULT_LEDGER
     _data: dict = field(default_factory=dict, init=False)
+    _conn: dict = field(default_factory=dict, init=False)  # per-connection counts
 
     def __post_init__(self) -> None:
         self.path = Path(self.path)
@@ -87,8 +89,26 @@ class SecurityLedger:
     def _entry(self, ecu: int) -> dict:
         return self._data.setdefault(f"0x{ecu:02X}", {"seed_requests": 0, "key_sent": False})
 
+    def new_connection(self, ecu: int) -> None:
+        """Called after each successful fast init."""
+        self._conn.pop(ecu, None)
+
     def check_and_record(self, ecu: int, sub: int) -> None:
         e = self._entry(ecu)
+        if e.get("failed"):
+            raise SafetyViolation(
+                f"SecurityAccess to ECU 0x{ecu:02X} failed before ({e['failed']}); blocked for good "
+                f"(ledger: {self.path})."
+            )
+        if e.get("verified"):
+            c = self._conn.setdefault(ecu, {"seed": 0, "key": 0})
+            k = "seed" if sub % 2 == 1 else "key"
+            if c[k] >= 1:
+                raise SafetyViolation(f"Only one SecurityAccess {k} per connection to ECU 0x{ecu:02X}.")
+            c[k] += 1
+            e["unlocks"] = e.get("unlocks", 0) + (k == "key")
+            self._save()
+            return
         if e["key_sent"]:
             raise SafetyViolation(
                 f"SecurityAccess to ECU 0x{ecu:02X} already used its one attempt "
@@ -103,6 +123,14 @@ class SecurityLedger:
         else:  # sendKey
             e["key_sent"] = True
             e["key_sent_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        self._save()
+
+    def record_result(self, ecu: int, granted: bool, detail: str = "") -> None:
+        e = self._entry(ecu)
+        if granted:
+            e.setdefault("verified", time.strftime("%Y-%m-%dT%H:%M:%S"))
+        else:
+            e["failed"] = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {detail}".strip()
         self._save()
 
     def _save(self) -> None:

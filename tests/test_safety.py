@@ -148,3 +148,34 @@ def test_wakeup_long_form_checked(policy):
     a.at("ATWM 80 D5 F5 02 3E 01")
     with pytest.raises(SafetyViolation):
         a.at("ATWM 80 D5 F5 02 31 01")
+
+
+def test_verified_key_once_per_connection(tmp_path):
+    led = SecurityLedger(tmp_path / "l.json")
+    p = SafetyPolicy(ledger=led, allow_security_access=True)
+    p.check(0xD5, b"\x27\x03"); p.check(0xD5, b"\x27\x04\x01\x02")
+    led.record_result(0xD5, True)
+    for _ in range(3):  # three connections, one unlock each
+        led.new_connection(0xD5)
+        p.check(0xD5, b"\x27\x03"); p.check(0xD5, b"\x27\x04\x01\x02")
+        with pytest.raises(SafetyViolation):
+            p.check(0xD5, b"\x27\x04\x01\x03")  # second key on the same connection
+    led.record_result(0xD5, False, "7F 27 35")
+    led.new_connection(0xD5)
+    with pytest.raises(SafetyViolation):
+        p.check(0xD5, b"\x27\x03")  # blocked for good
+    p2 = SafetyPolicy(ledger=SecurityLedger(tmp_path / "l.json"), allow_security_access=True)
+    with pytest.raises(SafetyViolation):
+        p2.check(0xD5, b"\x27\x03")
+
+
+def test_session_reconnects_and_unlocks(tmp_path):
+    from ecureader.session import Session
+    sim = SimTransport(ecu=0xD5, long_form_only=True, require_security=True)
+    s = Session(sim, log=lambda m: None, say=lambda m: None, ledger=SecurityLedger(tmp_path / "l.json"))
+    s.adapter.setup(); s.connect()
+    assert s.read(0x0007) == bytes([0x7E])
+    sim.inited = False; sim.unlocked = False  # ECU drops the session
+    s._last_connect = 0
+    assert s.read(0x0007) == bytes([0x7E])
+    assert s.reconnects == 1

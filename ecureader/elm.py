@@ -181,7 +181,10 @@ class ElmAdapter:
     def fast_init(self) -> bool:
         lines = self.at("ATFI", timeout=5.0)
         text = " ".join(lines).upper()
-        return "OK" in text and "ERROR" not in text
+        ok = "OK" in text and "ERROR" not in text
+        if ok:
+            self.policy.ledger.new_connection(self.ecu)
+        return ok
 
     def close(self) -> None:
         try:

@@ -23,10 +23,11 @@ it or port the logic directly.
 - `0x23` ReadMemoryByAddress is off unless explicitly enabled (not justified yet).
 - Everything else is blocked, including `0x11`, `0x14`, `0x2E`, `0x2F`, `0x30`,
   `0x31`, `0x34`, `0x36`, `0x3B`, `0x3D`.
-- `0x27` SecurityAccess is off by default. When enabled, one seed request and
-  one key per ECU **ever**, recorded in `~/.ecu-reader/security_access_ledger.json`.
-  The probe makes that one attempt only with `--security-attempt` (seed `27 03`,
-  then key `27 04` from the formula posted in Motoro issue #4, unverified).
+- `0x27` SecurityAccess, tracked in `~/.ecu-reader/security_access_ledger.json`:
+  before a key is proven, one attempt ever; once the ECU has accepted the key
+  (done on 2026-12-03 for ECU 0xD5), one seed + one key per connection; if the
+  ECU ever rejects a key, SecurityAccess to it is blocked for good. The key comes
+  only from the formula in `security.py`; nothing guesses or retries.
 - Adapter commands are limited to a fixed list; the keep-alive message and fast
   init are checked against the same policy.
 
@@ -56,6 +57,15 @@ it or port the logic directly.
 7. If it reports the ECU wants security access, stop there. `--security-attempt`
    makes the one allowed attempt; only run that deliberately.
 8. Send back the `.log` and `.json` files from `logs/`.
+
+## Live readout and scanning (ECU 0xD5 on the 2008 690)
+
+```bash
+python -m ecureader.live                 # live table until you press q or Ctrl-C
+python -m ecureader.live --only THAD,NE  # fewer values, faster refresh
+python -m ecureader.scan --twist         # find IDs, then which move with the grip
+```
+Each run saves a CSV/JSON in `logs/`.
 
 ## Tests
 

@@ -33,7 +33,8 @@
         1200,
         2000
       ],
-      "confirmed": "2026-12-03: 0 rpm engine off"
+      "confirmed": "2026-12-03: 0 rpm engine off",
+      "live": true
     },
     {
       "key": "coolant_c",
@@ -46,7 +47,8 @@
         -20,
         60
       ],
-      "confirmed": "2026-12-03: 18 C cold engine"
+      "confirmed": "2026-12-03: 18 C cold engine",
+      "live": true
     },
     {
       "key": "coolant_v",
@@ -59,7 +61,8 @@
         0.2,
         4.8
       ],
-      "confirmed": "2026-12-03: 3.16 V cold"
+      "confirmed": "2026-12-03: 3.16 V cold",
+      "live": false
     },
     {
       "key": "battery_v",
@@ -72,7 +75,8 @@
         10.5,
         13.5
       ],
-      "confirmed": "2026-12-03: 11.7 V vs adapter 11.6 V"
+      "confirmed": "2026-12-03: 11.7 V vs adapter 11.6 V",
+      "live": true
     },
     {
       "key": "battery_raw",
@@ -82,7 +86,103 @@
       "scale": 1,
       "offset": 0,
       "plausible_parked": null,
-      "confirmed": "2026-12-03: 0x7B, meaning unknown"
+      "confirmed": "2026-12-03: 0x7B, meaning unknown",
+      "live": false
+    },
+    {
+      "key": "thad",
+      "id": "0x0000",
+      "label": "THAD",
+      "unit": "V",
+      "scale": 0.004887585532746823,
+      "offset": 0,
+      "plausible_parked": [
+        0.3,
+        4.8
+      ],
+      "note": "throttle valve pot; KTM spec closed 0.52 +-0.02 V",
+      "live": true
+    },
+    {
+      "key": "atp",
+      "id": "0x0001",
+      "label": "ATP",
+      "unit": "deg",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": [
+        0,
+        90
+      ],
+      "live": true
+    },
+    {
+      "key": "thref",
+      "id": "0x0140",
+      "label": "THREF",
+      "unit": "deg",
+      "scale": 0.1,
+      "offset": 0,
+      "plausible_parked": [
+        0,
+        10
+      ],
+      "live": false
+    },
+    {
+      "key": "iat_c",
+      "id": "0x0011",
+      "label": "TA",
+      "unit": "C",
+      "scale": 1,
+      "offset": -40,
+      "plausible_parked": [
+        -20,
+        60
+      ],
+      "live": true
+    },
+    {
+      "key": "iat_v",
+      "id": "0x0010",
+      "label": "TAAD",
+      "unit": "V",
+      "scale": 0.004887585532746823,
+      "offset": 0,
+      "plausible_parked": [
+        0.2,
+        4.8
+      ],
+      "live": false
+    },
+    {
+      "key": "map",
+      "id": "0x0003",
+      "label": "PM1M",
+      "unit": "mbar",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": [
+        700,
+        1100
+      ],
+      "live": true
+    },
+    {
+      "key": "map_v",
+      "id": "0x0002",
+      "label": "PM1AD",
+      "unit": "V",
+      "scale": 0.004887585532746823,
+      "offset": 0,
+      "plausible_parked": [
+        1.0,
+        4.8
+      ],
+      "live": false
     }
-  ]
+  ],
+  "_unknown": {
+    "APAD": "throttle GRIP sensor. KTM lists it under the separate EPT throttle unit, which may have its own address or may not be on the diagnostic plug at all. Use `python -m ecureader.scan` (grip-twist diff) to look for it on the EFI ECU."
+  }
 }
