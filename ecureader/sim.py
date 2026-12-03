@@ -1,0 +1,91 @@
+"""Simulated OBDLink MX+ with a fake Keihin ECU behind it, for tests and dry
+runs. Responses are invented to match the guessed table, not real data."""
+
+from __future__ import annotations
+
+from .kwp import build_frame
+
+
+class SimTransport:
+    def __init__(self, ecu: int = 0x12, require_security: bool = False) -> None:
+        self.ecu = ecu
+        self.require_security = require_security
+        self.target = None
+        self.tester = 0xF1
+        self.inited = False
+        self.wire: list[bytes] = []  # every KWP payload that "reached the bike"
+        self._out = ""
+        self.values = {
+            0x0100: bytes([0x00, 0x00]),  # rpm 0
+            0x0009: bytes([0x3C]),        # 20 C
+            0x0008: bytes([0x02, 0x80]),  # ~3.1 V
+            0x0007: bytes([0x7E]),        # 12.6 V
+            0x0006: bytes([0x02, 0x9A]),
+        }
+
+    def _reply(self, payload: bytes) -> str:
+        return build_frame(self.tester, self.ecu, payload).hex(" ").upper()
+
+    def write(self, data: bytes) -> None:
+        line = data.decode().strip()
+        cmd = line.replace(" ", "").upper()
+        out: list[str]
+        if cmd.startswith("AT") or cmd.startswith("ST"):
+            out = self._at(cmd)
+        else:
+            out = self._kwp(bytes.fromhex(line))
+        self._out = "\r".join(out) + "\r\r>"
+
+    def _at(self, cmd: str) -> list[str]:
+        if cmd == "ATZ":
+            return ["", "ELM327 v1.4b"]
+        if cmd == "ATI":
+            return ["ELM327 v1.4b"]
+        if cmd == "STI":
+            return ["STN2255 v5.10.3 (simulated)"]
+        if cmd == "ATRV":
+            return ["12.6V"]
+        if cmd.startswith("ATSH"):
+            h = bytes.fromhex(cmd[4:])
+            self.target, self.tester = h[1], h[2]
+            self.inited = False
+            return ["OK"]
+        if cmd == "ATFI":
+            if self.target == self.ecu:
+                self.wire.append(b"\x81")
+                self.inited = True
+                return ["BUS INIT: ...OK"]
+            return ["BUS INIT: ...ERROR"]
+        return ["OK"]
+
+    def _kwp(self, p: bytes) -> list[str]:
+        self.wire.append(p)
+        if self.target != self.ecu or not self.inited:
+            return ["NO DATA"]
+        sid = p[0]
+        if sid == 0x22:
+            if self.require_security:
+                return [self._reply(bytes([0x7F, 0x22, 0x33]))]
+            ident = (p[1] << 8) | p[2]
+            if ident in self.values:
+                return [self._reply(bytes([0x62, p[1], p[2]]) + self.values[ident])]
+            return [self._reply(bytes([0x7F, 0x22, 0x31]))]
+        if sid == 0x1A:
+            return [self._reply(bytes([0x5A, p[1]]) + b"SIM690")]
+        if sid == 0x10:
+            return [self._reply(bytes([0x50, p[1]]))]
+        if sid == 0x3E:
+            return [self._reply(bytes([0x7E, 0x01]))]
+        if sid == 0x82:
+            self.inited = False
+            return [self._reply(bytes([0xC2]))]
+        if sid == 0x27:
+            return [self._reply(bytes([0x67, p[1], 0x12, 0x34]))]
+        return [self._reply(bytes([0x7F, sid, 0x11]))]
+
+    def read_until_prompt(self, timeout: float) -> str:
+        out, self._out = self._out, ""
+        return out
+
+    def close(self) -> None:
+        pass
