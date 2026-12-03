@@ -62,7 +62,8 @@ private fun fmtNum(v: Double, step: Double) = when {
     else -> "%.2f".format(v)
 }
 
-private fun fmtTime(s: Double, step: Double): String {
+private fun fmtTime(t: Double, step: Double): String {
+    val s = if (kotlin.math.abs(t) < 1e-6) 0.0 else t
     if (s >= 60 && step >= 1) {
         val m = (s / 60).toInt()
         return "%d:%02d".format(m, (s - m * 60).toInt())
@@ -132,8 +133,8 @@ fun TimeChart(
     ) {
         Canvas(gestures.height(height)) {
             val left = 44f
-            val bottom = size.height - 18f
-            val top = 6f
+            val bottom = size.height - 30f
+            val top = 10f
             val right = size.width - 6f
             val w = right - left
             val h = bottom - top

@@ -58,7 +58,9 @@ fun LiveScreen(onStart: () -> Unit, onStop: () -> Unit, onMarker: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
+    val first = listOf("apad", "thad", "rpm")
     val selected = graph.sensors.filter { (settings.rates[it.key] ?: Rate.OFF) != Rate.OFF }
+        .sortedBy { first.indexOf(it.key).let { i -> if (i < 0) 99 else i } }
     val now = if (link.running) (SystemClock.elapsedRealtime() - live.startedAtMs) / 1000.0
         else live.rings.values.maxOfOrNull { r -> r.since(0.0).first.lastOrNull() ?: 0.0 } ?: 0.0
     val from = now - settings.windowS
@@ -94,7 +96,11 @@ fun LiveScreen(onStart: () -> Unit, onStop: () -> Unit, onMarker: () -> Unit) {
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3) {
-            for (d in selected) Tile(d, Modifier.weight(1f))
+            for (d in selected) {
+                val st = live.stat(d.key)
+                // Plain values, so the tile redraws whenever they change.
+                Tile(d, st?.value, st?.min, st?.max, Modifier.weight(1f))
+            }
         }
 
         val apad = live.ring("apad")?.since(from)
@@ -175,8 +181,7 @@ private fun StatusRow(status: LinkStatus, message: String, running: Boolean, dem
 }
 
 @Composable
-private fun Tile(d: SensorDef, modifier: Modifier) {
-    val s = KtmApp.graph.live.stat(d.key)
+private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, modifier: Modifier) {
     Column(
         modifier.background(Palette.card, RoundedCornerShape(8.dp)).padding(8.dp),
     ) {
@@ -185,12 +190,12 @@ private fun Tile(d: SensorDef, modifier: Modifier) {
             Text(d.label, style = MaterialTheme.typography.labelMedium, color = Palette.dim, maxLines = 1)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtValue(s?.value, d.unit), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(fmtValue(value, d.unit), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.width(3.dp))
             Text(unitLabel(d.unit), color = Palette.dim, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 4.dp))
         }
-        Text(if (s == null) " " else "${fmtValue(s.min, d.unit)} – ${fmtValue(s.max, d.unit)}",
+        Text(if (value == null) " " else "${fmtValue(min, d.unit)} – ${fmtValue(max, d.unit)}",
             color = Palette.dim, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

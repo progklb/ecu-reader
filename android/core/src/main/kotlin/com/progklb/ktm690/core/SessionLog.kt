@@ -229,10 +229,12 @@ fun recheckFlags(data: SessionData, cfg: FlagConfig): List<Flag> {
  * again. Markers and flags go in the last column of the row they fall in.
  */
 fun writeWideCsv(lines: Sequence<String>, out: Writer) {
-    val rows = ArrayList<Pair<Double, HashMap<String, String>>>()
-    val events = HashMap<Int, MutableList<String>>()
+    class Row(var t: Double, var hasData: Boolean = false) {
+        val values = HashMap<String, String>()
+        val events = ArrayList<String>()
+    }
+    val rows = ArrayList<Row>()
     val columns = LinkedHashMap<String, String>()
-    var cur: HashMap<String, String>? = null
     for (line in lines) {
         if (line.isBlank() || line.startsWith("#") || line.startsWith("time_s")) continue
         val c = splitCsv(line)
@@ -240,20 +242,22 @@ fun writeWideCsv(lines: Sequence<String>, out: Writer) {
         val t = c[0].toDoubleOrNull() ?: continue
         val key = c[1]
         if (key.startsWith("#")) {
-            if (cur == null) { cur = HashMap(); rows += t to cur }
-            events.getOrPut(rows.size - 1) { ArrayList() } += c[6]
+            (rows.lastOrNull() ?: Row(t).also { rows += it }).events += c[6]
             continue
         }
         columns.getOrPut(key) { "${c[2]} (${c[4]})" }
-        if (cur == null || cur.containsKey(key)) { cur = HashMap(); rows += t to cur }
-        cur[key] = c[3]
+        var cur = rows.lastOrNull()
+        if (cur == null || cur.values.containsKey(key)) { cur = Row(t); rows += cur }
+        // A row opened by an event before any reading takes the first reading's time.
+        if (!cur.hasData) { cur.t = t; cur.hasData = true }
+        cur.values[key] = c[3]
     }
     out.write("time_s," + columns.values.joinToString(",") { csvQuote(it) } + ",events\n")
-    rows.forEachIndexed { i, (t, r) ->
-        out.write("%.3f".format(java.util.Locale.US, t))
-        for (k in columns.keys) { out.write(","); out.write(r[k] ?: "") }
+    for (r in rows) {
+        out.write("%.3f".format(java.util.Locale.US, r.t))
+        for (k in columns.keys) { out.write(","); out.write(r.values[k] ?: "") }
         out.write(",")
-        out.write(csvQuote(events[i]?.joinToString(" | ") ?: ""))
+        out.write(csvQuote(r.events.joinToString(" | ")))
         out.write("\n")
     }
     out.flush()
