@@ -89,6 +89,11 @@ def run(argv: list[str] | None = None, transport=None) -> dict:
     try:
         info = adapter.setup()
         result["adapter"] = info
+        if not (info.get("elm") or info.get("stn")):
+            say("The adapter isn't answering. It may be asleep or the Bluetooth link dropped: "
+                "check the MX+ light, ignition on, then unplug and replug it and try again.")
+            result["error"] = "adapter silent"
+            return result
         say(f"Adapter: {info.get('stn') or info.get('elm')}")
         volts = parse_volts(info.get("adapter_volts", ""))
         say(f"Voltage seen by adapter on OBD pin 16: {info.get('adapter_volts')}")
