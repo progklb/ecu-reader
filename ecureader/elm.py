@@ -29,6 +29,15 @@ class SerialTransport:
         import serial  # pyserial
 
         self._s = serial.Serial(port, baud, timeout=0.05)
+        # On macOS the port opens instantly but the Bluetooth link takes a
+        # moment; bytes written before it is up are lost. Wait until the
+        # adapter answers a bare CR with its '>' prompt (up to ~8 s).
+        for _ in range(8):
+            time.sleep(1.0)
+            self._s.reset_input_buffer()
+            self._s.write(b"\r")
+            if b">" in self._s.read(64) + self._s.read(64):
+                break
 
     def write(self, data: bytes) -> None:
         self._s.reset_input_buffer()
