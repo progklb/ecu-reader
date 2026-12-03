@@ -24,11 +24,26 @@ from .safety import SafetyPolicy, SafetyViolation, SecurityLedger
 
 
 def find_port() -> str | None:
+    """macOS: /dev/cu.OBDLink*. Windows/Linux: a port whose description names
+    OBDLink. Windows makes two Bluetooth COM ports; the "Outgoing" one is right."""
     pats = ["/dev/cu.OBDLink*", "/dev/cu.*STN*", "/dev/cu.*OBD*"]
     for p in pats:
         hits = sorted(glob.glob(p))
         if hits:
             return hits[0]
+    try:
+        from serial.tools import list_ports
+        ports = list(list_ports.comports())
+    except Exception:
+        return None
+    for p in ports:
+        text = f"{p.description} {p.hwid}".upper()
+        if "OBDLINK" in text or "STN" in text:
+            return p.device
+    if ports:
+        print("Serial ports found (pass the right one with --port, e.g. --port COM5):")
+        for p in ports:
+            print(f"  {p.device}: {p.description}")
     return None
 
 
