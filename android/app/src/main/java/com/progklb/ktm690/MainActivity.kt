@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,7 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.progklb.ktm690.ui.KtmTheme
 import com.progklb.ktm690.ui.LiveScreen
-import com.progklb.ktm690.ui.SensorsScreen
+import com.progklb.ktm690.ui.LabScreen
+import com.progklb.ktm690.ui.LogSetupScreen
 import com.progklb.ktm690.ui.SessionsScreen
 import com.progklb.ktm690.ui.SettingsScreen
 import com.progklb.ktm690.ui.ViewerScreen
@@ -67,7 +69,7 @@ fun AppRoot() {
                 val obd = bondedDevices(ctx).firstOrNull { it.name.contains("OBD", ignoreCase = true) }
                 if (obd == null) {
                     Toast.makeText(ctx, "Pair the OBDLink in Android's Bluetooth settings, then pick it in Settings.", Toast.LENGTH_LONG).show()
-                    tab = 3
+                    tab = 4
                     return
                 }
                 graph.prefs.update { it.copy(deviceAddress = obd.address, deviceName = obd.name) }
@@ -100,8 +102,8 @@ fun AppRoot() {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                val items = listOf("Live" to Icons.Filled.Home, "Sensors" to Icons.Filled.Build,
-                    "Sessions" to Icons.Filled.List, "Settings" to Icons.Filled.Settings)
+                val items = listOf("Live" to Icons.Filled.Home, "Sensors" to Icons.Filled.Search,
+                    "Log setup" to Icons.Filled.Build, "Sessions" to Icons.Filled.List, "Settings" to Icons.Filled.Settings)
                 items.forEachIndexed { i, (label, icon) ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i },
                         icon = { Icon(icon, contentDescription = label) }, label = { Text(label) })
@@ -113,8 +115,9 @@ fun AppRoot() {
             when (tab) {
                 0 -> LiveScreen(onStart = ::onStart, onStop = { LoggerService.send(ctx, LoggerService.ACTION_STOP) },
                     onMarker = { LoggerService.send(ctx, LoggerService.ACTION_MARKER) })
-                1 -> SensorsScreen()
-                2 -> SessionsScreen(onOpen = { viewing = it })
+                1 -> LabScreen(onStart = ::onStart)
+                2 -> LogSetupScreen()
+                3 -> SessionsScreen(onOpen = { viewing = it })
                 else -> SettingsScreen()
             }
         }

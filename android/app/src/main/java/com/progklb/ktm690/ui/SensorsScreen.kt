@@ -29,7 +29,7 @@ import com.progklb.ktm690.core.Rate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SensorsScreen() {
+fun LogSetupScreen() {
     val graph = KtmApp.graph
     val settings by graph.prefs.flow.collectAsState()
     @Suppress("UNUSED_VARIABLE") val tick = liveTick(1)

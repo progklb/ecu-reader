@@ -9,6 +9,7 @@ import com.progklb.ktm690.core.KTM690_ECU
 import com.progklb.ktm690.core.SecurityLedger
 import com.progklb.ktm690.core.SensorDef
 import com.progklb.ktm690.core.SessionMeta
+import com.progklb.ktm690.core.parseScanFound
 import com.progklb.ktm690.core.parseSensorTable
 import java.io.File
 
@@ -35,7 +36,11 @@ class AppGraph(ctx: Context) {
     val prefs = Prefs(ctx)
 
     /** Same table the Python tools use, copied in at build time. */
-    val sensors: List<SensorDef> = parseSensorTable(ctx.assets.open("ktm690_ids.json").bufferedReader().readText())
+    private val idTableJson = ctx.assets.open("ktm690_ids.json").bufferedReader().readText()
+    val sensors: List<SensorDef> = parseSensorTable(idTableJson)
+
+    /** IDs the bike answered in the 2026-12-03 scan (raw hex), from the same table. */
+    val scanFound: Map<Int, String> = parseScanFound(idTableJson)
 
     val sessionsDir = File(ctx.filesDir, "sessions").apply { mkdirs() }
     val exportsDir = File(ctx.cacheDir, "exports").apply { mkdirs() }
@@ -53,6 +58,8 @@ class AppGraph(ctx: Context) {
     val simLedger = SecurityLedger(FileLedgerStore(File(ctx.filesDir, "sim_ledger.json")))
 
     val live = LiveState()
+
+    val lab = Lab(this, ctx.filesDir)
 
     fun listSessions(): List<SessionMeta> = sessionsDir.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
         .mapNotNull { runCatching { SessionMeta.fromJson(it.readText()) }.getOrNull() }

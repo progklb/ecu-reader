@@ -89,6 +89,7 @@ class LoggerService : Service() {
             w.note(now(), m)
         }
         val detector = if (settings.flagsOn) FlagDetector(settings.flags) else null
+        graph.lab.noteSink = { m -> w.note(now(), m); graph.live.message(m) }
 
         val listener = object : PollListener {
             override fun onStatus(status: LinkStatus, message: String) {
@@ -106,6 +107,7 @@ class LoggerService : Service() {
 
             override fun onReading(def: SensorDef, tMs: Long, value: Double, raw: ByteArray) {
                 w.reading(tMs, def, value, raw)
+                graph.lab.onReading(def, raw)
                 graph.live.reading(def.key, tMs, value)
                 if (SystemClock.elapsedRealtime() - lastNotify > 3000) notifyNow()
             }
@@ -120,7 +122,8 @@ class LoggerService : Service() {
 
         val e = PollEngine(
             open = { openSession(settings.demo, log, say) },
-            plan = { val s = graph.prefs.value; PollPlan.of(graph.sensors, s.rates, s.slowEvery) },
+            // The Sensors screen can take over what is read (all IDs, a routine, a scan).
+            plan = { graph.lab.plan() ?: graph.prefs.value.let { s -> PollPlan.of(graph.sensors, s.rates, s.slowEvery) } },
             nowMs = ::now,
             listener = listener,
             detector = { detector },
@@ -148,7 +151,13 @@ class LoggerService : Service() {
                 // Roughly the adapter's timing on the bike: ~0.22 s per plain read.
                 replyDelay = { quick -> if (quick) 60 else 210 },
                 faults = true,
-            )
+            ).also { sim ->
+                // Answer every ID the bike answered in its scan, so scans and routines work in demo.
+                graph.scanFound.forEach { (id, hex) ->
+                    sim.fallback[id] = hex.split(" ").map { it.toInt(16).toByte() }.toByteArray()
+                }
+                graph.lab.demoSim = sim
+            }
         } else {
             val address = settings.deviceAddress ?: throw IllegalStateException("No adapter chosen. Pick the OBDLink in Settings.")
             val bt = getSystemService(BluetoothManager::class.java).adapter

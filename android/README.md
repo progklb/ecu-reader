@@ -92,7 +92,45 @@ overlaid on one graph in volts, and RPM underneath. Markers show as yellow
 dashed lines and flags as red ones. Pick a 10, 20 or 60 s window. The last
 few markers and flags are listed underneath.
 
-**Sensors.** Every ID from `ecureader/data/ktm690_ids.json`, the same table
+**Sensors.** Every known sensor with its live value, raw bytes, ID, lowest and
+highest value, and whether it's *confirmed* on the bike or still a *guess*.
+The list has three groups: confirmed, guesses, and **not identified yet**, which
+holds every other ID the ECU answers. It starts with the 42 IDs from the
+2026-12-03 bike scan, and the in-app scan adds more. Tap **Connect** to start a
+logging session from here. Everything read here also goes in the session log.
+
+- **Read every sensor:** reads every known ID instead of the ones picked in Log
+  setup. A full round of 42 IDs takes about 9 s with plain reads, or about 3 s with quick replies.
+- **Test routines** find out which ID belongs to which sensor, the way the grip
+  twist found APAD and THAD. Pick one, put the bike in each state when asked,
+  and tap **Record** at each step. Each step reads every ID three times while
+  you hold the position. At the end the app lists the IDs that changed, with
+  the mean raw value per step and the same value as volts. An ID marked "back
+  to start" changed and then returned in the last step, which is how a real
+  switch looks. One that didn't return is probably just drifting, like coolant
+  temperature on a warming engine.
+
+  | Routine | Steps | Looking for |
+  |---|---|---|
+  | Throttle grip | closed → half → open | APAD, THAD, throttle position |
+  | Side stand | up → down → up | Side stand switch (KTM: 2–3 V up, 4–5 V down) |
+  | Clutch lever | released → pulled → released | Clutch switch |
+  | Neutral / in gear | neutral → 1st → neutral | Neutral switch |
+  | Tip-over sensor | upright → tilted → upright | Tip-over sensor voltage. Tilt **the sensor** by hand, never the bike. |
+  | Map switch | position 1 → 2 → 1 | Map select input, if fitted |
+  | Kill switch | run → stop → run | Run/stop input |
+  | Engine off vs idling | off → idle → 3,000 rpm | Ignition advance, injector time, lambda, load, fuel pump |
+
+- **Scan for IDs:** asks for every ID from `0x0000` to `0x01FF` once (about 2
+  minutes) and adds any new ones to the list. Worth running with the engine idling.
+- **Saved results:** every routine and scan is saved as a `.txt` summary plus a
+  `.json` file with every raw sample. **Share** or **Share all** sends the files,
+  for example to upload them to the Claude chat.
+
+Like everything else in the app, routines and scans only read (service `0x22`
+through the same safety rules).
+
+**Log setup.** Every ID from `ecureader/data/ktm690_ids.json`, the same table
 the Python tools use, marked *confirmed* or *guess*. Set each to:
 
 - **Fast**: read every cycle.
@@ -101,7 +139,8 @@ the Python tools use, marked *confirmed* or *guess*. Set each to:
 
 The screen shows how often the fast and slow sensors will update. Changes
 apply straight away, even while logging. "Throttle only" sets just APAD and
-THAD to fast, for the quickest possible throttle trace.
+THAD to fast, for the quickest possible throttle trace. While a routine, scan
+or "read every sensor" is running on the Sensors tab, it takes over from these choices.
 
 **Sessions.** Every run, newest first, with its length and the number of
 readings, markers and flags. Tap one to open it, or use the share and delete buttons.
@@ -169,7 +208,7 @@ to plain reads for that connection. You can also turn it off in Settings.
 | APAD, THAD | about 2.3 times a second each | about 6 to 8 times a second |
 | APAD, THAD, NE (default) | about 1.5 times a second | about 4 to 5 times a second |
 
-The Sensors tab shows the measured time per read once you've logged.
+The Log setup tab shows the measured time per read once you've logged.
 
 ## Safety rules enforced in code
 
@@ -226,7 +265,7 @@ the Python scanner, add it to that file and rebuild.
 
 ## Tests
 
-`./gradlew :core:test` runs 33 tests on the Mac, against the simulated ECU:
+`./gradlew :core:test` runs the core tests on the Mac, against the simulated ECU:
 
 - Every service outside the allow-list is refused, and nothing refused reaches the wire.
 - The security record: one attempt before the key is proven, one unlock per
@@ -239,6 +278,7 @@ the Python scanner, add it to that file and rebuild.
   a Bluetooth hiccup, that catches every kind of flag.
 - The flag detector doesn't fire on normal riding, a throttle blip or rolling off.
 - Session files round-trip, and the CSV export has the right rows and columns.
+- Routines find a switch that changes and comes back, ignore noise and samples from before Record, and a scan asks every ID once.
 
 The Python tests still run as before: `.venv/bin/python -m pytest -q` from the repo root.
 
@@ -255,7 +295,9 @@ The Python tests still run as before: `.venv/bin/python -m pytest -q` from the r
 | `core/.../PollEngine.kt` | The logging loop with reconnect and back-off. |
 | `core/.../Flags.kt` | The flag detector. |
 | `core/.../SessionLog.kt` | Session files, reading them back, CSV export. |
+| `core/.../Lab.kt` | Test routines, ID scan and the change analysis for the Sensors tab. |
 | `core/.../SimEcu.kt` | Simulated adapter and ECU with a riding model and faults (`sim.py`). |
+| `app/.../Lab.kt` | Runs routines and scans through the logging loop, and saves the results. |
 | `app/.../LoggerService.kt` | Foreground service, wake lock, notification with Marker and Stop. |
 | `app/.../BtTransport.kt` | Bluetooth Classic serial link (SPP). |
 | `app/.../ui/` | The screens and the graph component. |

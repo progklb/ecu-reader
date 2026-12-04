@@ -46,7 +46,10 @@ class SimEcu(
     private val t0 = clock()
 
     /** Fixed overrides by ID (raw bytes), checked before the model. */
-    val overrides = HashMap<Int, ByteArray>()
+    val overrides: MutableMap<Int, ByteArray> = java.util.concurrent.ConcurrentHashMap()
+
+    /** Answers for IDs the model doesn't cover (demo mode fills it from the bike's scan). */
+    val fallback: MutableMap<Int, ByteArray> = java.util.concurrent.ConcurrentHashMap()
 
     override fun write(data: ByteArray) {
         val line = data.toString(Charsets.US_ASCII).trim()
@@ -225,7 +228,7 @@ class SimEcu(
             0x0003 -> two((350 + grip(s) * 620).roundToInt().let { min(it, 990) }) // PM1M
             0x0002 -> two(volts(1.0 + grip(s) * 2.5))
             0x0140 -> two(0x800D)
-            else -> null
+            else -> fallback[ident]
         }
     }
 }
