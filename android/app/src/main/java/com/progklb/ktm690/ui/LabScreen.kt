@@ -153,7 +153,7 @@ fun LabScreen(onStart: () -> Unit) {
             if (list.isEmpty()) continue
             item(key = "h_$title") { Text("$title (${list.size})", style = MaterialTheme.typography.labelLarge, color = Palette.dim,
                 modifier = Modifier.padding(top = 4.dp)) }
-            items(list, key = { it.key }) { d -> SensorRow(d, tick) }
+            items(list, key = { it.key }) { d -> SensorRow(d) }
         }
 
         item { SectionTitle("Saved results", "Share them and upload the files to the chat.") }
@@ -300,11 +300,17 @@ private fun ResultCard(res: RoutineResult, onDismiss: () -> Unit) {
     }
 }
 
+/** A copy of a sensor's numbers at one moment, so a change always redraws the row. */
+private data class Snap(val value: Double, val min: Double, val max: Double, val count: Int, val ageS: Double)
+
 @Composable
-private fun SensorRow(d: SensorDef, @Suppress("UNUSED_PARAMETER") tick: Long) {
+private fun SensorRow(d: SensorDef) {
     val graph = KtmApp.graph
-    val st = graph.live.stat(d.key)
-    val raw = graph.lab.raws[d.ident]
+    // Each row watches for new readings itself. Lazy list rows don't reliably
+    // redraw when only the parent's tick changes, so the values used to stick.
+    val tick = liveTick(4)
+    val st = remember(tick) { graph.live.stat(d.key)?.let { Snap(it.value, it.min, it.max, it.count, it.ageS()) } }
+    val raw = remember(tick) { graph.lab.raws[d.ident] }
     val unknown = d.key.startsWith("id_")
     Column(
         Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -317,6 +323,7 @@ private fun SensorRow(d: SensorDef, @Suppress("UNUSED_PARAMETER") tick: Long) {
             val value = when {
                 st == null -> "–"
                 unknown && raw != null -> "${rawInt(raw)}" + if (rawInt(raw) <= 1023) "  %.2f V".format(rawInt(raw) * 5.0 / 1023) else ""
+                d.states.isNotEmpty() -> fmtSensor(d, st.value)
                 else -> fmtValue(st.value, d.unit) + " " + unitLabel(d.unit)
             }
             Text(value, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
@@ -324,9 +331,9 @@ private fun SensorRow(d: SensorDef, @Suppress("UNUSED_PARAMETER") tick: Long) {
         val bits = buildList {
             add(d.idHex)
             raw?.let { add("raw " + it.hex(" ")) }
-            st?.let { if (it.count > 1) add("min " + fmtValue(it.min, d.unit) + " · max " + fmtValue(it.max, d.unit)) }
+            st?.takeIf { d.states.isEmpty() }?.let { if (it.count > 1) add("min " + fmtValue(it.min, d.unit) + " · max " + fmtValue(it.max, d.unit)) }
             if (!unknown) add(if (d.isConfirmed) "confirmed" else "guess")
-            st?.ageS()?.takeIf { graph.live.link.value.running && it > 15 }?.let { add("last read %.0f s ago".format(it)) }
+            st?.ageS?.takeIf { graph.live.link.value.running && it > 15 }?.let { add("last read %.0f s ago".format(it)) }
         }
         Text(bits.joinToString(" · "), color = Palette.dim, style = MaterialTheme.typography.labelSmall)
         val about = listOf(d.confirmed, d.note).filter { it.isNotEmpty() }.joinToString(" · ")

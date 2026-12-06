@@ -1,5 +1,6 @@
 package com.progklb.ktm690.ui
 
+import com.progklb.ktm690.core.SensorDef
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
@@ -72,7 +73,9 @@ fun liveTick(hz: Int = 10): Long {
     var v by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
-            v = KtmApp.graph.live.version
+            // New readings redraw at once; the seconds part keeps redrawing once a
+            // second even when nothing comes in, so "no data" timers can count up.
+            v = KtmApp.graph.live.version * 100_000 + android.os.SystemClock.elapsedRealtime() / 1000 % 100_000
             delay(1000L / hz)
         }
     }
@@ -100,11 +103,14 @@ fun fmtValue(v: Double?, unit: String): String = when {
     v == null -> "–"
     unit == "rpm" -> "%.0f".format(v)
     unit == "V" -> "%.2f".format(v)
-    unit == "C" || unit == "mbar" || unit == "raw" -> "%.0f".format(v)
+    unit == "C" || unit == "mbar" || unit == "raw" || unit == "state" -> "%.0f".format(v)
     else -> "%.1f".format(v)
 }
 
-fun unitLabel(unit: String) = if (unit == "C") "°C" else unit
+fun unitLabel(unit: String) = when (unit) { "C" -> "°C"; "state" -> ""; else -> unit }
+
+/** A sensor's value as shown: the switch position for switches, else the number. */
+fun fmtSensor(d: SensorDef, v: Double?): String = d.stateName(v)?.uppercase() ?: fmtValue(v, d.unit)
 
 fun hasBtPermission(ctx: Context) = Build.VERSION.SDK_INT < 31 ||
     ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED

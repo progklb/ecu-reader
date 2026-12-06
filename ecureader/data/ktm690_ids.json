@@ -208,6 +208,69 @@
       "plausible_parked": null,
       "live": false,
       "confirmed": "2026-12-03 grip-twist: 0 closed -> 255 open; meaning unknown (flag or target?)"
+    },
+    {
+      "key": "side_stand",
+      "id": "0x0042",
+      "label": "SSTD",
+      "unit": "state",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": null,
+      "live": false,
+      "states": {
+        "0": "up",
+        "255": "down"
+      },
+      "confirmed": "2026-12-06 side-stand routine: 0 up -> 255 down -> 0 up again",
+      "note": "side stand switch, as an on/off flag"
+    },
+    {
+      "key": "side_stand_v",
+      "id": "0x0021",
+      "label": "SSTD AD",
+      "unit": "V",
+      "scale": 0.004887585532746823,
+      "offset": 0,
+      "plausible_parked": [
+        2.0,
+        5.0
+      ],
+      "live": false,
+      "confirmed": "2026-12-06 side-stand routine: 2.52 V up -> 5.00 V down -> 2.52 V up again (KTM spec: 2-3 V up, 4-5 V down)",
+      "note": "side stand switch voltage"
+    },
+    {
+      "key": "clutch",
+      "id": "0x0041",
+      "label": "CLT",
+      "unit": "state",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": null,
+      "live": false,
+      "states": {
+        "0": "pulled",
+        "255": "released"
+      },
+      "confirmed": "2026-12-06 clutch routine: 255 released -> 0 pulled -> 255 released again",
+      "note": "clutch lever switch"
+    },
+    {
+      "key": "gear",
+      "id": "0x0040",
+      "label": "GEAR",
+      "unit": "state",
+      "scale": 1,
+      "offset": 0,
+      "plausible_parked": null,
+      "live": false,
+      "states": {
+        "0": "neutral",
+        "255": "in gear"
+      },
+      "confirmed": "2026-12-06 neutral routine: 0 neutral -> 255 in gear -> 0 neutral again",
+      "note": "neutral switch (in gear = not neutral)"
     }
   ],
   "scan_found": {

@@ -223,7 +223,7 @@ private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, ageS:
             Text(d.label, style = MaterialTheme.typography.labelMedium, color = Palette.dim, maxLines = 1)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtValue(value, d.unit), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Text(fmtSensor(d, value), fontSize = if (d.states.isEmpty()) 26.sp else 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 color = if (stale) Palette.dim else Color.Unspecified)
             Spacer(Modifier.width(3.dp))
             Text(unitLabel(d.unit), color = Palette.dim, style = MaterialTheme.typography.bodySmall,
@@ -232,7 +232,7 @@ private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, ageS:
         if (stale) {
             Text("no data %.0f s".format(ageS), color = Palette.bad, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         } else {
-            Text(if (value == null) " " else "${fmtValue(min, d.unit)} – ${fmtValue(max, d.unit)}",
+            Text(if (value == null) " " else if (d.states.isNotEmpty()) " " else "${fmtValue(min, d.unit)} – ${fmtValue(max, d.unit)}",
                 color = Palette.dim, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }

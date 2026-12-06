@@ -19,10 +19,15 @@ data class SensorDef(
     /** non-empty when the ID was confirmed on Kev's bike */
     val confirmed: String,
     val note: String,
+    /** For on/off switches: raw value -> word, such as 255 -> "down". */
+    val states: Map<Int, String> = emptyMap(),
 ) {
     val isConfirmed get() = confirmed.isNotEmpty()
     val name get() = FRIENDLY_NAMES[key] ?: label
     val idHex get() = "0x%04X".format(ident)
+
+    /** The switch position for [v], or null when this isn't a switch or the value has no name. */
+    fun stateName(v: Double?): String? = v?.let { states[it.toInt()] }
 
     /** Big-endian unsigned of whatever length the ECU returns. */
     fun decode(raw: ByteArray): Double? {
@@ -48,6 +53,10 @@ data class SensorDef(
             "map" to "Manifold pressure",
             "map_v" to "Manifold pressure voltage",
             "thref" to "Throttle reference",
+            "side_stand" to "Side stand switch",
+            "side_stand_v" to "Side stand switch voltage",
+            "clutch" to "Clutch switch",
+            "gear" to "Neutral switch",
         )
     }
 }
@@ -69,6 +78,8 @@ fun parseSensorTable(json: String): List<SensorDef> {
             live = e.optBoolean("live", false),
             confirmed = e.optString("confirmed", ""),
             note = e.optString("note", ""),
+            states = e.optJSONObject("states")?.let { st -> st.keys().asSequence().associate { it.toInt() to st.getString(it) } }
+                ?: emptyMap(),
         )
     }
 }
