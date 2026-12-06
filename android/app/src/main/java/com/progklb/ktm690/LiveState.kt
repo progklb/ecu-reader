@@ -30,7 +30,12 @@ class Ring(private val cap: Int = 6000) {
     }
 }
 
-class SensorStat(@Volatile var value: Double, @Volatile var min: Double, @Volatile var max: Double, @Volatile var count: Int)
+class SensorStat(@Volatile var value: Double, @Volatile var min: Double, @Volatile var max: Double, @Volatile var count: Int,
+                 /** When it was last read, by SystemClock.elapsedRealtime(). */
+                 @Volatile var at: Long = android.os.SystemClock.elapsedRealtime()) {
+    /** Seconds since this sensor was last read. */
+    fun ageS(): Double = (android.os.SystemClock.elapsedRealtime() - at) / 1000.0
+}
 
 data class LinkInfo(
     val status: LinkStatus = LinkStatus.IDLE,
@@ -65,10 +70,17 @@ class LiveState {
     @Volatile var msPerRead = 0.0
         private set
     @Volatile var markerCount = 0
+    /** When any reading last came in (SystemClock.elapsedRealtime()), 0 before the first. */
+    @Volatile var lastReadingAt = 0L
+        private set
+
+    /** Seconds since the last reading of any sensor, or null before the first one. */
+    fun secondsSinceData(): Double? =
+        if (lastReadingAt == 0L) null else (android.os.SystemClock.elapsedRealtime() - lastReadingAt) / 1000.0
 
     @Synchronized fun reset(demo: Boolean, sessionId: String, startedAt: Long) {
         rings.clear(); stats.clear(); _events.clear(); _messages.clear(); readTimes.clear()
-        readsPerSec = 0.0; markerCount = 0; startedAtMs = startedAt
+        readsPerSec = 0.0; markerCount = 0; startedAtMs = startedAt; lastReadingAt = 0L
         _link.value = LinkInfo(LinkStatus.CONNECTING, "Starting...", running = true, demo = demo, sessionId = sessionId)
         version++
     }
@@ -79,10 +91,11 @@ class LiveState {
         rings.getOrPut(key) { Ring() }.add(tMs / 1000.0, value)
         val s = stats[key]
         if (s == null) stats[key] = SensorStat(value, value, value, 1) else {
-            s.value = value; s.count++
+            s.value = value; s.count++; s.at = android.os.SystemClock.elapsedRealtime()
             if (value < s.min) s.min = value
             if (value > s.max) s.max = value
         }
+        lastReadingAt = android.os.SystemClock.elapsedRealtime()
         readTimes.addLast(tMs)
         while (readTimes.isNotEmpty() && readTimes.first() < tMs - 3000) readTimes.removeFirst()
         if (readTimes.size > 1) {

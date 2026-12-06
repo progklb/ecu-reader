@@ -71,7 +71,7 @@ fun LabScreen(onStart: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Spacer(Modifier.padding(top = 4.dp)) }
-        item { ConnectionCard(link.running, live, link.message, link.demo, onStart) }
+        item { ConnectionCard(link.running, live, link.message, link.demo, if (live) graph.live.secondsSinceData() else null, onStart) }
 
         // The active routine, scan or result goes at the top.
         lab.run?.let { r ->
@@ -222,13 +222,19 @@ private fun SectionTitle(title: String, sub: String) {
 }
 
 @Composable
-private fun ConnectionCard(running: Boolean, live: Boolean, message: String, demo: Boolean, onStart: () -> Unit) {
+private fun ConnectionCard(running: Boolean, live: Boolean, message: String, demo: Boolean, noDataS: Double?,
+                           onStart: () -> Unit) {
+    // Connected, but nothing has come back for a while: say so plainly.
+    val starving = live && (noDataS ?: 0.0) > 3.0
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Dot(if (live) Palette.ok else if (running) Palette.warn else Palette.dim)
+            Dot(if (starving) Palette.bad else if (live) Palette.ok else if (running) Palette.warn else Palette.dim)
             Text(
-                if (!running) "Not connected" else message + if (demo) " (demo)" else "",
+                if (!running) "Not connected"
+                else if (starving) "No data for %.0f s: the adapter or ECU isn't answering".format(noDataS)
+                else message + if (demo) " (demo)" else "",
                 modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                color = if (starving) Palette.bad else Color.Unspecified,
             )
             if (!running) Button(onClick = onStart) { Text("Connect") }
         }
@@ -320,6 +326,7 @@ private fun SensorRow(d: SensorDef, @Suppress("UNUSED_PARAMETER") tick: Long) {
             raw?.let { add("raw " + it.hex(" ")) }
             st?.let { if (it.count > 1) add("min " + fmtValue(it.min, d.unit) + " · max " + fmtValue(it.max, d.unit)) }
             if (!unknown) add(if (d.isConfirmed) "confirmed" else "guess")
+            st?.ageS()?.takeIf { graph.live.link.value.running && it > 15 }?.let { add("last read %.0f s ago".format(it)) }
         }
         Text(bits.joinToString(" · "), color = Palette.dim, style = MaterialTheme.typography.labelSmall)
         val about = listOf(d.confirmed, d.note).filter { it.isNotEmpty() }.joinToString(" · ")

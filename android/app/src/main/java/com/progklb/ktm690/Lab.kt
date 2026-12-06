@@ -38,6 +38,8 @@ class Lab(private val graph: AppGraph, filesDir: File) {
     private fun bump() { _version.value++ }
 
     @Volatile var mode = Mode.IDLE; private set
+    /** What to go back to when a routine or scan ends: what was on before it started. */
+    @Volatile private var resumeMode = Mode.IDLE
     @Volatile var run: RoutineRun? = null; private set
     @Volatile var scan: ScanRun? = null; private set
     @Volatile var lastResult: RoutineResult? = null; private set
@@ -105,10 +107,30 @@ class Lab(private val graph: AppGraph, filesDir: File) {
         bump()
     }
 
+    /**
+     * Called when a new logging session starts: anything left over from the
+     * last one (a routine, a scan, "read every sensor") is dropped, so the
+     * logger reads the sensors picked in Log setup again.
+     */
+    fun reset() {
+        run = null
+        scan = null
+        clearDemo()
+        demoSim = null
+        mode = Mode.IDLE
+        resumeMode = Mode.IDLE
+        bump()
+    }
+
+    private fun rememberMode() {
+        if (mode == Mode.IDLE || mode == Mode.READ_ALL) resumeMode = mode
+    }
+
     fun startRoutine(r: Routine) {
         val demo = graph.live.link.value.demo
         run = RoutineRun(r, candidates(), iso(Date()), demo)
         lastResult = null
+        rememberMode()
         mode = Mode.ROUTINE
         noteSink?.invoke("Routine started: ${r.title}")
         bump()
@@ -128,12 +150,13 @@ class Lab(private val graph: AppGraph, filesDir: File) {
         run = null
         scan = null
         clearDemo()
-        mode = Mode.READ_ALL
+        mode = resumeMode
         bump()
     }
 
     fun startScan(from: Int, to: Int) {
         scan = ScanRun((from..to).toList())
+        rememberMode()
         mode = Mode.SCAN
         noteSink?.invoke("Scan started: 0x%04X-0x%04X".format(from, to))
         bump()
@@ -153,7 +176,7 @@ class Lab(private val graph: AppGraph, filesDir: File) {
         lastResultBase = base
         run = null
         clearDemo()
-        mode = Mode.READ_ALL
+        mode = resumeMode
         noteSink?.invoke("Routine finished: ${r.routine.title}; changed: " +
             res.changes.joinToString { "0x%04X".format(it.ident) }.ifEmpty { "nothing" })
     }
@@ -173,7 +196,7 @@ class Lab(private val graph: AppGraph, filesDir: File) {
             if (newOnes.isEmpty()) ", none new." else ". New: " + newOnes.joinToString { "0x%04X".format(it) }
         noteSink?.invoke("Scan finished: $lastScanSummary")
         scan = null
-        mode = Mode.READ_ALL
+        mode = resumeMode
     }
 
     fun resultFiles(): List<File> = resultsDir.listFiles().orEmpty().sortedByDescending { it.name }

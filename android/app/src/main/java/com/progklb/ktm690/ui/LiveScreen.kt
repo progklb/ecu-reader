@@ -21,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -69,7 +70,29 @@ fun LiveScreen(onStart: () -> Unit, onStop: () -> Unit, onMarker: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        StatusRow(link.status, link.message, link.running, link.demo, now, live.readsPerSec, link.quick)
+        val noData = live.secondsSinceData()
+        StatusRow(link.status, link.message, link.running, link.demo, now, live.readsPerSec, link.quick, noData)
+
+        // The Sensors tab can take over what's read; say so, or the tiles look stuck.
+        val lab = graph.lab
+        if (link.running && lab.mode != com.progklb.ktm690.Lab.Mode.IDLE) {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFF2A2117), RoundedCornerShape(8.dp)).padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when (lab.mode) {
+                        com.progklb.ktm690.Lab.Mode.READ_ALL -> "Reading all ${lab.candidates().size} sensors (Sensors tab), so these update slowly."
+                        com.progklb.ktm690.Lab.Mode.ROUTINE -> "A test routine is running on the Sensors tab."
+                        else -> "An ID scan is running on the Sensors tab."
+                    },
+                    color = Palette.warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                )
+                if (lab.mode == com.progklb.ktm690.Lab.Mode.READ_ALL) {
+                    TextButton(onClick = { lab.setReadAll(false) }) { Text("Read my sensors") }
+                }
+            }
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!link.running) {
@@ -99,7 +122,7 @@ fun LiveScreen(onStart: () -> Unit, onStop: () -> Unit, onMarker: () -> Unit) {
             for (d in selected) {
                 val st = live.stat(d.key)
                 // Plain values, so the tile redraws whenever they change.
-                Tile(d, st?.value, st?.min, st?.max, Modifier.weight(1f))
+                Tile(d, st?.value, st?.min, st?.max, if (link.running) st?.ageS() else null, Modifier.weight(1f))
             }
         }
 
@@ -156,12 +179,19 @@ fun LiveScreen(onStart: () -> Unit, onStop: () -> Unit, onMarker: () -> Unit) {
     }
 }
 
+/** A tile's value counts as stale after this long without a reading. */
+const val STALE_S = 5.0
+
 @Composable
-private fun StatusRow(status: LinkStatus, message: String, running: Boolean, demo: Boolean, t: Double, rps: Double, quick: Boolean) {
-    val color = when (status) {
-        LinkStatus.LIVE -> Palette.ok
-        LinkStatus.CONNECTING, LinkStatus.RECONNECTING -> Palette.warn
-        LinkStatus.BLOCKED -> Palette.bad
+private fun StatusRow(status: LinkStatus, message: String, running: Boolean, demo: Boolean, t: Double, rps: Double,
+                      quick: Boolean, noDataS: Double?) {
+    // Connected but nothing coming in: the adapter or ECU stopped answering.
+    val starving = running && status == LinkStatus.LIVE && (noDataS ?: t) > 3.0
+    val color = when {
+        starving -> Palette.bad
+        status == LinkStatus.LIVE -> Palette.ok
+        status == LinkStatus.CONNECTING || status == LinkStatus.RECONNECTING -> Palette.warn
+        status == LinkStatus.BLOCKED -> Palette.bad
         else -> Palette.dim
     }
     Column(
@@ -170,18 +200,21 @@ private fun StatusRow(status: LinkStatus, message: String, running: Boolean, dem
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(color)
-            Text(message, modifier = Modifier.weight(1f), maxLines = 2)
+            Text(if (starving) "No data for %.0f s: the adapter or ECU isn't answering".format(noDataS ?: t) else message,
+                modifier = Modifier.weight(1f), maxLines = 2, color = if (starving) Palette.bad else Color.Unspecified)
             if (demo) Text("DEMO", color = Palette.warn, fontWeight = FontWeight.Bold)
         }
         if (running) {
-            Text("%d:%02d   %.1f reads/s%s".format((t / 60).toInt(), (t % 60).toInt(), rps, if (quick) "   quick replies" else ""),
+            val r = if (starving) 0.0 else rps
+            Text("%d:%02d   %.1f reads/s%s".format((t / 60).toInt(), (t % 60).toInt(), r, if (quick) "   quick replies" else ""),
                 color = Palette.dim, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Composable
-private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, modifier: Modifier) {
+private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, ageS: Double?, modifier: Modifier) {
+    val stale = ageS != null && ageS > STALE_S
     Column(
         modifier.background(Palette.card, RoundedCornerShape(8.dp)).padding(8.dp),
     ) {
@@ -190,12 +223,17 @@ private fun Tile(d: SensorDef, value: Double?, min: Double?, max: Double?, modif
             Text(d.label, style = MaterialTheme.typography.labelMedium, color = Palette.dim, maxLines = 1)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtValue(value, d.unit), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(fmtValue(value, d.unit), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = if (stale) Palette.dim else Color.Unspecified)
             Spacer(Modifier.width(3.dp))
             Text(unitLabel(d.unit), color = Palette.dim, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 4.dp))
         }
-        Text(if (value == null) " " else "${fmtValue(min, d.unit)} – ${fmtValue(max, d.unit)}",
-            color = Palette.dim, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (stale) {
+            Text("no data %.0f s".format(ageS), color = Palette.bad, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        } else {
+            Text(if (value == null) " " else "${fmtValue(min, d.unit)} – ${fmtValue(max, d.unit)}",
+                color = Palette.dim, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }

@@ -70,6 +70,7 @@ class LoggerService : Service() {
         val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(stamp)
         t0 = SystemClock.elapsedRealtime()
         graph.live.reset(settings.demo, id, t0)
+        graph.lab.reset()
 
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Starting..."), type)
