@@ -7,6 +7,8 @@ intermittent misfire or hunting problem: it graphs the throttle grip sensor
 they happen, lets you drop a marker when the bike stutters, and keeps logging
 with the screen off.
 
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 It speaks the same protocol as the Python tools in this repo, ported to
 Kotlin: ECU `0xD5`, tester `0xF5`, fast init at 10,400 baud, the length-byte
 message format, and the proven security key once per connection. The same
